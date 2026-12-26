@@ -1,0 +1,23 @@
+{
+  "name": "n8n-nodes-autoverse",
+  "version": "0.1.0",
+  "description": "n8n community nodes for AutoVerse Smart Store backend",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint nodes credentials"
+  },
+  "files": ["dist"],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/AutoVerseApi.credentials.js"],
+    "nodes": ["dist/nodes/AutoVerse/AutoVerse.node.js"]
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "eslint": "^9.22.0",
+    "n8n-workflow": "^1.82.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  }
+}

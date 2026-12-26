@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { unlinkSync } from "node:fs";
+import { loadConfig } from "../src/config.js";
+import { buildApp } from "../src/app.js";
+import { openStoreDb } from "../src/db/client.js";
+import { archiveProduct, createProduct, setVariantStock } from "../src/store/catalog.js";
+import { getProduct, listProducts } from "../src/store/products.js";
+import { getSettings, updateSetting } from "../src/store/settings.js";
+import { isTelegramOwner } from "../src/telegram/bot.js";
+
+function setupDb() {
+  const path = `./data/test-catalog-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`;
+  const db = openStoreDb(path);
+  return { db, path };
+}
+
+function teardown(db: ReturnType<typeof setupDb>["db"], path: string): void {
+  db.close();
+  try {
+    unlinkSync(path);
+  } catch {
+    // ignore
+  }
+}
+
+describe("catalog and integrations", () => {
+  it("creates, hides archived products from the storefront, and rejects negative stock", () => {
+    const { db, path } = setupDb();
+    try {
+      const product = createProduct(db, {
+        name: "سماعة تجربة",
+        priceCents: 25000,
+        categoryName: "إكسسوارات",
+        variants: [{ name: "أسود", stock: 4 }],
+      });
+      expect(product.slug).toBeTruthy();
+      expect(listProducts(db, {}).total).toBe(1);
+      expect(() => setVariantStock(db, product.variants[0].id, -1)).toThrow("stock_invalid");
+      archiveProduct(db, product.id);
+      expect(getProduct(db, product.slug)).toBeNull();
+      expect(listProducts(db, { includeInactive: true }).total).toBe(1);
+    } finally {
+      teardown(db, path);
+    }
+  });
+
+  it("closes the store for checkout and keeps Telegram owner-only", async () => {
+    const { db, path } = setupDb();
+    const product = createProduct(db, {
+      name: "منتج مقفول",
+      priceCents: 10000,
+      variants: [{ name: "افتراضي", stock: 2 }],
+    });
+    updateSetting(db, "store_open", false);
+    const config = loadConfig({
+      NODE_ENV: "test",
+      PUBLIC_BASE_URL: "http://localhost:3000",
+      DATABASE_PATH: path,
+      N8N_API_KEY: "n8n-test-key",
+      TELEGRAM_OWNER_IDS: "111,222",
+    });
+    expect(isTelegramOwner(config, 111)).toBe(true);
+    expect(isTelegramOwner(config, 999)).toBe(false);
+    expect(getSettings(db, {
+      storeName: "AutoVerse",
+      shippingFeeCents: 5000,
+      freeShippingThresholdCents: 50000,
+      lowStockThreshold: 5,
+    }).store_open).toBe(false);
+
+    const { app } = await buildApp(config, db);
+    try {
+      const closed = await app.inject({
+        method: "POST",
+        url: "/api/store/orders",
+        headers: { "idempotency-key": "closed-1" },
+        payload: {
+          customer_name: "أحمد علي",
+          customer_phone: "01000000000",
+          customer_address: "شارع التحرير عمارة 12",
+          governorate: "القاهرة",
+          city: "مدينة نصر",
+          items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+        },
+      });
+      expect(closed.statusCode).toBe(409);
+      expect(closed.json()).toMatchObject({ error: "store_closed" });
+
+      const denied = await app.inject({ method: "GET", url: "/api/v1/health" });
+      expect(denied.statusCode).toBe(401);
+
+      const health = await app.inject({
+        method: "GET",
+        url: "/api/v1/health",
+        headers: { authorization: "Bearer n8n-test-key" },
+      });
+      expect(health.statusCode).toBe(200);
+
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/v1/products",
+        headers: { authorization: "Bearer n8n-test-key" },
+        payload: { name: "منتج n8n", price_cents: 15000, variants: [{ name: "افتراضي", stock: 3 }] },
+      });
+      expect(created.statusCode).toBe(200);
+      const inventory = await app.inject({
+        method: "GET",
+        url: "/api/v1/inventory",
+        headers: { authorization: "Bearer n8n-test-key" },
+      });
+      expect(inventory.statusCode).toBe(200);
+      expect((inventory.json() as { data: unknown[] }).data.length).toBeGreaterThan(0);
+    } finally {
+      await app.close();
+      teardown(db, path);
+    }
+  });
+});

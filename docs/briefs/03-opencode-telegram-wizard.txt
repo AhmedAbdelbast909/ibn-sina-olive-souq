@@ -1,0 +1,23 @@
+<task>
+Extend the existing AutoVerse backend Telegram bot at backend/src/telegram/ with a full Arabic product-creation wizard:
+1) User taps "إضافة منتج" (nav:add_product).
+2) Steps: images (photos), name, description, price, has variations yes/no, stock quantity, category (text), preview, confirm/cancel.
+3) On confirm: upload images via WordPress media API (WP_APP_USER/PASSWORD), create WooCommerce product with price/stock, publish, reply with product ID.
+4) Persist wizard state in SQLite sessions table via backend/src/db/client.ts helpers you add.
+5) Keep Egyptian Arabic copy, inline keyboards, /start returns to main menu anytime.
+6) Do NOT duplicate product data outside WooCommerce. Do NOT commit git. Match existing code style.
+Leave unrelated files untouched.
+</task>
+
+<verification_loop>
+cd backend && npm test && npm run lint && npm run typecheck
+Confirm only intended files changed.
+</verification_loop>
+
+<action_safety>
+No unrelated refactors. Do NOT git commit.
+</action_safety>
+
+<structured_output_contract>
+Report: (1) wizard flow, (2) files touched, (3) gate results, (4) open gaps.
+</structured_output_contract>
