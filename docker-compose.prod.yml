@@ -21,11 +21,13 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${PUBLIC_BASE_URL:-http://localhost}
+        BACKEND_INTERNAL_URL: http://backend:3000
     restart: unless-stopped
     depends_on:
       - backend
     environment:
       NEXT_PUBLIC_API_URL: ${PUBLIC_BASE_URL:-http://localhost}
+      BACKEND_INTERNAL_URL: http://backend:3000
     expose:
       - "3001"
 

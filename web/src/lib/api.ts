@@ -5,10 +5,17 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsxFn(inputs))
 }
 
-const API_URL =
-  typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL
-    ? process.env.NEXT_PUBLIC_API_URL
-    : "http://localhost:3000"
+function resolveApiUrl(): string {
+  if (typeof window !== "undefined") {
+    return window.location.origin
+  }
+  if (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  return "http://localhost:3000"
+}
+
+const API_URL = resolveApiUrl()
 
 export function apiUrl(path: string): string {
   const base = API_URL.replace(/\/+$/, "")

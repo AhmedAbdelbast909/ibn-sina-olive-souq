@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import Image from "next/image"
 import { useCartHydrated, useCartStore } from "@/lib/cart"
-import { formatPriceWithSymbol, imageLoader } from "@/lib/api"
+import { formatPriceWithSymbol } from "@/lib/api"
+import { ProductImage } from "@/components/product-image"
 import { Button } from "@/components/ui/button"
 import { EmptyState, LoadingSpinner } from "@/components/empty-state"
 import { Trash2, Minus, Plus, Truck, AlertTriangle } from "lucide-react"
@@ -60,18 +60,11 @@ export default function CartPage(): React.ReactElement {
                 className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
               >
                 <div className="flex-shrink-0 h-20 w-20 rounded-lg border border-slate-200 bg-slate-100 overflow-hidden">
-                  {item.product_id ? (
-                    <Image
-                      loader={imageLoader}
-                      src="/uploads/placeholder.png"
-                      width={80}
-                      height={80}
-                      alt={item.product_name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="h-full w-full" />
-                  )}
+                  <ProductImage
+                    src="/uploads/placeholder.png"
+                    alt={item.product_name}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-slate-900 line-clamp-1">

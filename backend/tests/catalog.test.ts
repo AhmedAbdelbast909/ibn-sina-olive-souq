@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { unlinkSync } from "node:fs";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadConfig } from "../src/config.js";
 import { buildApp } from "../src/app.js";
 import { openStoreDb } from "../src/db/client.js";
@@ -113,6 +114,38 @@ describe("catalog and integrations", () => {
     } finally {
       await app.close();
       teardown(db, path);
+    }
+  });
+
+  it("serves uploaded product images with the correct content type", async () => {
+    const { db, path } = setupDb();
+    const uploadDir = `./data/test-uploads-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    mkdirSync(uploadDir, { recursive: true });
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
+      "base64",
+    );
+    writeFileSync(join(uploadDir, "placeholder.png"), png);
+    const config = loadConfig({
+      NODE_ENV: "test",
+      PUBLIC_BASE_URL: "http://localhost:3000",
+      DATABASE_PATH: path,
+      UPLOAD_DIR: uploadDir,
+    });
+    const { app } = await buildApp(config, db);
+    try {
+      const image = await app.inject({ method: "GET", url: "/uploads/placeholder.png" });
+      expect(image.statusCode).toBe(200);
+      expect(image.headers["content-type"]).toBe("image/png");
+      expect(image.rawPayload.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    } finally {
+      await app.close();
+      teardown(db, path);
+      try {
+        unlinkSync(join(uploadDir, "placeholder.png"));
+      } catch {
+        // ignore
+      }
     }
   });
 });

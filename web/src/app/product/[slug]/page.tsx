@@ -3,11 +3,10 @@
 import { useParams, useRouter } from "next/navigation"
 import { useState, useCallback, useEffect } from "react"
 import Link from "next/link"
-import Image from "next/image"
 import { useProduct } from "@/hooks/use-products"
 import { useCartStore } from "@/lib/cart"
-import { formatPriceWithSymbol, imageLoader } from "@/lib/api"
-import { imageUrl } from "@/lib/api"
+import { formatPriceWithSymbol } from "@/lib/api"
+import { ProductImage } from "@/components/product-image"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState, ErrorState, LoadingSpinner } from "@/components/empty-state"
@@ -106,15 +105,10 @@ export default function ProductPage(): React.ReactElement {
               className="relative h-64 rounded-xl border border-slate-200 bg-slate-100 overflow-hidden"
             >
               {firstImage ? (
-                <Image
-                  loader={imageLoader}
+                <ProductImage
                   src={firstImage.url}
-                  width={800}
-                  height={600}
                   alt={firstImage.alt_text || product.name}
                   className="h-full w-full object-cover"
-                  loading="lazy"
-                  sizes="(max-width: 768px) 100vw, 50vw"
                 />
               ) : (
                 <div className="h-full w-full animate-pulse bg-slate-200" />
@@ -128,16 +122,11 @@ export default function ProductPage(): React.ReactElement {
             {product.images.length > 1 && (
               <div className="grid grid-cols-4 gap-2">
                 {product.images.map((img) => (
-                  <Image
+                  <ProductImage
                     key={img.id}
-                    loader={imageLoader}
                     src={img.url}
-                    width={200}
-                    height={150}
                     alt={img.alt_text || product.name}
-                    className="h-16 w-full rounded-lg border border-slate-200 object-cover cursor-pointer hover:border-amber-600 transition-colors"
-                    loading="lazy"
-                    sizes="(max-width: 768px) 25vw, 12vw"
+                    className="h-16 w-full rounded-lg border border-slate-200 object-cover"
                   />
                 ))}
               </div>

@@ -1,16 +1,14 @@
 import { openStoreDb } from "./db/client.js";
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 const PLACEHOLDER_PNG =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABD9ottAAAAABJRU5ErkJggg==";
+  "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC";
 
 function ensurePlaceholder(uploadDir: string): string {
   mkdirSync(uploadDir, { recursive: true });
   const file = join(uploadDir, "placeholder.png");
-  if (!existsSync(file)) {
-    writeFileSync(file, Buffer.from(PLACEHOLDER_PNG, "base64"));
-  }
+  writeFileSync(file, Buffer.from(PLACEHOLDER_PNG, "base64"));
   return `/uploads/placeholder.png`;
 }
 
@@ -63,11 +61,11 @@ function seed(): void {
     },
     {
       cat: tabCat,
-      name: "أبل iPad generación العاشرة",
+      name: "أبل iPad الجيل العاشر",
       slug: "ipad-10th-gen",
       desc: "شاشة 10.9 بوصة، مناسب للمذاكرة والعمل الخفيف، بطارية طويلة.",
       price: 1200000,
-      imageAlt: "iPad generation 10",
+      imageAlt: "أبل iPad الجيل العاشر",
       variants: [
         { sku: "IP10-64", name: "64 جيجا واي فاي", adjust: 0, stock: 4 },
         { sku: "IP10-256", name: "256 جيجا واي فاي", adjust: 300000, stock: 2 },

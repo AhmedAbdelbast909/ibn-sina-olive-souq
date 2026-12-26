@@ -52,7 +52,8 @@ export async function buildApp(config: AppConfig, db = openStoreDb(config.DATABA
 
   app.addHook("onRequest", async (request, reply) => {
     const origin = request.headers.origin;
-    if (origin && origin === config.WEB_ORIGIN) {
+    const allowedOrigins = new Set([config.WEB_ORIGIN, config.PUBLIC_BASE_URL]);
+    if (origin && allowedOrigins.has(origin)) {
       reply.header("access-control-allow-origin", origin);
       reply.header("vary", "Origin");
       reply.header("access-control-allow-headers", "Content-Type, Idempotency-Key, Authorization, X-Admin-Key");
@@ -88,8 +89,18 @@ export async function buildApp(config: AppConfig, db = openStoreDb(config.DATABA
             return reply.code(404).send({ error: "not found" });
           }
           const stream = createReadStream(filePath);
-          reply.header("cache-control", "public, max-age=86400");
-          return reply.send(stream);
+          const lower = filePath.toLowerCase();
+          const contentType = lower.endsWith(".png")
+            ? "image/png"
+            : lower.endsWith(".webp")
+              ? "image/webp"
+              : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                ? "image/jpeg"
+                : "application/octet-stream";
+          return reply
+            .type(contentType)
+            .header("cache-control", "public, max-age=86400")
+            .send(stream);
         },
       );
     },

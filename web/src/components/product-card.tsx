@@ -1,12 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { formatPriceWithSymbol } from "@/lib/api"
-import { imageLoader } from "@/lib/api"
 import { Plus } from "lucide-react"
 import { useCartStore } from "@/lib/cart"
 import { type Product } from "@/lib/api"
+import { ProductImage } from "@/components/product-image"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
@@ -15,16 +15,23 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product }: ProductCardProps): React.ReactElement {
+  const router = useRouter()
   const { add } = useCartStore()
   const firstImage = product.images?.[0]
-  const hasVariants = product.variants && product.variants.length > 0
+  const variants = product.variants ?? []
+  const hasVariants = variants.length > 0
+  const needsChoice = variants.length > 1
   const inStock = hasVariants
-    ? product.variants.some((v) => (v.stock ?? 0) > 0)
+    ? variants.some((v) => (v.stock ?? 0) > 0)
     : true
 
   const handleAdd = () => {
     if (!hasVariants || !inStock) return
-    const defaultVariant = product.variants[0]
+    if (needsChoice) {
+      router.push(`/product/${product.slug}`)
+      return
+    }
+    const defaultVariant = variants[0]
     add({
       variant_id: defaultVariant.id,
       product_id: product.id,
@@ -39,15 +46,10 @@ export function ProductCard({ product }: ProductCardProps): React.ReactElement {
     <article className="group rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm transition-shadow hover:shadow-md">
       <Link href={`/product/${product.slug}`} className="relative block h-48 bg-slate-100 overflow-hidden">
         {firstImage ? (
-          <Image
-            loader={imageLoader}
+          <ProductImage
             src={firstImage.url}
-            width={400}
-            height={300}
             alt={firstImage.alt_text || product.name}
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           />
         ) : (
           <div className="h-full w-full animate-pulse bg-slate-200" />
@@ -90,7 +92,7 @@ export function ProductCard({ product }: ProductCardProps): React.ReactElement {
             "نفذ المخزون"
           ) : (
             <>
-              <Plus className="size-4" /> أضف للسلة
+              <Plus className="size-4" /> {needsChoice ? "اختر الصنف" : "أضف للسلة"}
             </>
           )}
         </Button>
