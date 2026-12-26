@@ -66,6 +66,7 @@ export default function CheckoutPage(): React.ReactElement | null {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
   const [confirmedTotal, setConfirmedTotal] = useState<number | null>(null)
+  const [confirmedItems, setConfirmedItems] = useState<CartItem[]>([])
   const [idempotencyKey] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
@@ -141,7 +142,9 @@ export default function CheckoutPage(): React.ReactElement | null {
       })
       setOrderNumber(order.number)
       setConfirmedTotal(order.total_cents)
+      setConfirmedItems(items)
       sessionStorage.setItem("av_order_phone", order.customer_phone)
+      clear()
       setStep("confirmed")
     } catch (err) {
       setSubmitError(
@@ -153,7 +156,7 @@ export default function CheckoutPage(): React.ReactElement | null {
     } finally {
       setIsLoading(false)
     }
-  }, [form, items, idempotencyKey, validate, quote, quoteError, appliedCoupon])
+  }, [form, items, idempotencyKey, validate, quote, quoteError, appliedCoupon, clear])
 
   if (!cartHydrated) {
     return (
@@ -163,7 +166,7 @@ export default function CheckoutPage(): React.ReactElement | null {
     )
   }
 
-  if (itemCount() === 0) {
+  if (itemCount() === 0 && step !== "confirmed") {
     router.replace("/cart")
     return null
   }
@@ -259,12 +262,9 @@ export default function CheckoutPage(): React.ReactElement | null {
       {step === "confirmed" && (
         <OrderConfirmed
           number={orderNumber!}
-          items={items}
+          items={confirmedItems}
           total={confirmedTotal ?? total}
-          onDone={() => {
-            clear()
-            router.replace("/")
-          }}
+          onDone={() => router.replace("/")}
         />
       )}
       {step === "error" && (
