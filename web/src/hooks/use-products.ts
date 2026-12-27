@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { storeApi, type Product, type Category } from "@/lib/api"
 
 type UseProductsReturn = {
@@ -9,50 +9,66 @@ type UseProductsReturn = {
   reload: () => void
 }
 
-export function useProducts(params?: {
-  search?: string
-  category?: string
-  page?: number
-  perPage?: number
-}): UseProductsReturn {
-  const [products, setProducts] = useState<Product[]>([])
-  const [total, setTotal] = useState(0)
-  const [isLoading, setIsLoading] = useState(true)
+export function useProducts(
+  params?: {
+    search?: string
+    category?: string
+    page?: number
+    perPage?: number
+  },
+  initial?: { data: Product[]; total: number },
+): UseProductsReturn {
+  const [products, setProducts] = useState<Product[]>(initial?.data ?? [])
+  const [total, setTotal] = useState(initial?.total ?? 0)
+  const [isLoading, setIsLoading] = useState(!initial)
   const [error, setError] = useState<string | null>(null)
+  const latestRequest = useRef(0)
+  const hasData = useRef(Boolean(initial))
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requestId: number) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    setIsLoading(true)
+    if (!hasData.current) setIsLoading(true)
     setError(null)
     try {
       const res = await storeApi.listProducts(params)
+      if (requestId !== latestRequest.current) return
       setProducts(res.data)
       setTotal(res.total)
+      hasData.current = true
     } catch (err) {
+      if (requestId !== latestRequest.current) return
       setError(err instanceof Error ? err.message : "تعذّر تحميل المنتجات")
     } finally {
-      setIsLoading(false)
+      if (requestId === latestRequest.current) setIsLoading(false)
     }
   }, [params?.search, params?.category, params?.page, params?.perPage])
 
   useEffect(() => {
-    load()
+    latestRequest.current += 1
+    void load(latestRequest.current)
   }, [load])
 
-  return { products, total, isLoading, error, reload: load }
+  const reload = useCallback(() => {
+    latestRequest.current += 1
+    void load(latestRequest.current)
+  }, [load])
+
+  return { products, total, isLoading, error, reload }
 }
 
-export function useCategories() {
-  const [data, setData] = useState<Category[] | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+export function useCategories(initial?: Category[]) {
+  const [data, setData] = useState<Category[] | null>(initial ?? null)
+  const [isLoading, setIsLoading] = useState(!initial)
   const [error, setError] = useState<string | null>(null)
+  const hasData = useRef(Boolean(initial))
 
   const load = useCallback(async () => {
-    setIsLoading(true)
+    if (!hasData.current) setIsLoading(true)
     setError(null)
     try {
       const res = await storeApi.listCategories()
       setData(res)
+      hasData.current = true
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّر تحميل الأقسام")
     } finally {

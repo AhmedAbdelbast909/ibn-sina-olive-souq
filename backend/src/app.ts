@@ -3,6 +3,7 @@ import rateLimit from "@fastify/rate-limit";
 import type { AppConfig } from "./config.js";
 import { openStoreDb, type StoreDb } from "./db/client.js";
 import { registerStoreRoutes } from "./routes/store.js";
+import { registerChatRoutes } from "./routes/chat.js";
 import { registerAdminOpsRoutes, registerPublicCouponRoute } from "./routes/admin.js";
 import { registerV1Routes } from "./routes/v1.js";
 import {
@@ -12,7 +13,7 @@ import {
 } from "./routes/shipping.js";
 import { listProducts, getProduct } from "./store/products.js";
 import { placeOrder, cancelOrder, getOrderByNumber, type OrderSummary } from "./store/orders.js";
-import { getSettings, listCategories, type SettingsInput } from "./store/settings.js";
+import { getSettings, listStorefrontCategories, type SettingsInput } from "./store/settings.js";
 import { createTelegramBot, type TelegramRuntime } from "./telegram/bot.js";
 import { webhookCallback } from "grammy";
 import { createReadStream, existsSync, statSync } from "node:fs";
@@ -120,7 +121,7 @@ export async function buildApp(config: AppConfig, db = openStoreDb(config.DATABA
         cancelOrder,
         getOrderByNumber,
         getSettings: (d) => getSettings(d, settingsInput),
-        listCategories,
+        listCategories: listStorefrontCategories,
         onOrderPlaced: telegram
           ? async (order) => {
               try {
@@ -133,6 +134,7 @@ export async function buildApp(config: AppConfig, db = openStoreDb(config.DATABA
       });
       registerPublicShippingRoutes(instance, shippingDeps);
       registerPublicCouponRoute(instance, db);
+      registerChatRoutes(instance, { db, config });
     },
     { prefix: "/api/store" },
   );

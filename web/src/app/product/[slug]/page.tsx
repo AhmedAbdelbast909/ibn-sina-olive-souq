@@ -3,19 +3,21 @@
 import { useParams, useRouter } from "next/navigation"
 import { useState, useCallback, useEffect } from "react"
 import Link from "next/link"
-import { useProduct } from "@/hooks/use-products"
+import { useCategories, useProduct, useProducts } from "@/hooks/use-products"
 import { useCartStore } from "@/lib/cart"
 import { formatPriceWithSymbol } from "@/lib/api"
 import { ProductImage } from "@/components/product-image"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { EmptyState, ErrorState, LoadingSpinner } from "@/components/empty-state"
-import { ArrowLeft, ShoppingCart, CheckCircle2 } from "lucide-react"
+import { ErrorState, LoadingSpinner } from "@/components/empty-state"
+import { PageShell } from "@/components/layout/page-shell"
+import { ProductCard } from "@/components/product-card"
+import { useCartToast } from "@/components/cart-toast"
 
 export default function ProductPage(): React.ReactElement {
   const { slug } = useParams()
-  const router = useRouter()
   const { add } = useCartStore()
+  const { showAdded } = useCartToast()
+  const router = useRouter()
   const { product, isLoading, error, reload } = useProduct(
     typeof slug === "string" ? slug : null,
   )
@@ -27,6 +29,7 @@ export default function ProductPage(): React.ReactElement {
   } | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+  const [highlightVariants, setHighlightVariants] = useState(false)
 
   useEffect(() => {
     if (!product || selectedVariant) return
@@ -34,18 +37,21 @@ export default function ProductPage(): React.ReactElement {
     if (firstAvailable) setSelectedVariant(firstAvailable)
   }, [product, selectedVariant])
 
+  useEffect(() => {
+    if (!product || window.location.hash !== "#variants") return
+    const section = document.getElementById("variants")
+    section?.scrollIntoView({ behavior: "smooth", block: "center" })
+    setHighlightVariants(true)
+    const handle = window.setTimeout(() => setHighlightVariants(false), 1800)
+    return () => window.clearTimeout(handle)
+  }, [product])
+
   const variants = product?.variants ?? []
-  const hasVariants = variants.length > 0
-  const inStock = selectedVariant
-    ? selectedVariant.stock > 0
-    : hasVariants
-      ? variants.some((v) => (v.stock ?? 0) > 0)
-      : true
+  const inStock = selectedVariant ? selectedVariant.stock > 0 : false
 
   const handleAdd = useCallback(() => {
-    if (!product || !selectedVariant || !inStock) return
-    const unitPrice =
-      product.base_price_cents + (selectedVariant.price_adjust_cents ?? 0)
+    if (!product || !selectedVariant || !inStock) return false
+    const unitPrice = product.base_price_cents + (selectedVariant.price_adjust_cents ?? 0)
     add({
       variant_id: selectedVariant.id,
       product_id: product.id,
@@ -53,232 +59,208 @@ export default function ProductPage(): React.ReactElement {
       variant_name: selectedVariant.name,
       unit_price_cents: unitPrice,
       quantity,
+      image_url: product.images?.[0]?.url ?? null,
     })
     setAdded(true)
+    showAdded(product.name)
     setTimeout(() => setAdded(false), 1800)
-  }, [product, selectedVariant, inStock, quantity, add])
+    return true
+  }, [product, selectedVariant, inStock, quantity, add, showAdded])
+
+  const buyNow = useCallback(() => {
+    if (handleAdd()) router.push("/checkout")
+  }, [handleAdd, router])
 
   if (isLoading) {
     return (
-      <div className="py-10 max-w-5xl mx-auto px-4">
+      <PageShell className="py-16">
         <LoadingSpinner className="mx-auto" />
-      </div>
+      </PageShell>
     )
   }
   if (error || !product) {
     return (
-      <div className="py-10 max-w-5xl mx-auto px-4">
+      <PageShell>
         <ErrorState message={error || "المنتج غير متوفر"} onRetry={reload} />
-      </div>
+      </PageShell>
     )
   }
 
-  const unitPrice =
-    product.base_price_cents + (selectedVariant?.price_adjust_cents ?? 0)
+  const unitPrice = product.base_price_cents + (selectedVariant?.price_adjust_cents ?? 0)
   const totalPrice = unitPrice * quantity
-
-  const buttonDisabled = !selectedVariant || !inStock
-  const buttonText = added
-    ? "اتضاف للسلة"
-    : !selectedVariant
-      ? "اختر الصنف"
-      : !inStock
-        ? "نفذ المخزون"
-        : "أضف إلى السلة"
-
   const firstImage = product.images?.[0]
+  const buttonText = added ? "اتضاف للسلة" : !inStock ? "نفذ المخزون" : "أضف إلى السلة"
 
   return (
-    <div className="py-8">
-      <div className="max-w-5xl mx-auto px-4">
-        <nav className="mb-6 text-sm text-slate-500">
-          <Link href="/" className="text-amber-600 hover:underline">
-            الرئيسية
-          </Link>
-          <span className="mx-2">/</span>
-          <span>{product.name}</span>
-        </nav>
+    <PageShell className="pb-28 md:pb-12">
+      <nav className="mb-4 text-sm text-stone-500">
+        <Link href="/products" className="font-medium text-teal-800">
+          المنتجات
+        </Link>
+        <span className="mx-2">/</span>
+        <span>{product.name}</span>
+      </nav>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-5 space-y-4">
-            <div
-              className="relative h-64 rounded-xl border border-slate-200 bg-slate-100 overflow-hidden"
-            >
-              {firstImage ? (
-                <ProductImage
-                  src={firstImage.url}
-                  alt={firstImage.alt_text || product.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="h-full w-full animate-pulse bg-slate-200" />
-              )}
-              {!variants.length || !inStock ? (
-                <span className="absolute start-2 pe-2 top-2 z-10 inline-flex items-center gap-1 rounded-lg bg-red-600 px-2 py-1 text-xs font-semibold text-white">
-                  نفذ المخزون
-                </span>
-              ) : null}
-            </div>
-            {product.images.length > 1 && (
-              <div className="grid grid-cols-4 gap-2">
-                {product.images.map((img) => (
-                  <ProductImage
-                    key={img.id}
-                    src={img.url}
-                    alt={img.alt_text || product.name}
-                    className="h-16 w-full rounded-lg border border-slate-200 object-cover"
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+      <div>
+        <h1 className="text-2xl font-bold leading-8">{product.name}</h1>
+        <p className="mt-2 text-2xl font-bold text-teal-800">{formatPriceWithSymbol(unitPrice)}</p>
+        <p className="mt-1 text-sm text-stone-500">
+          {inStock ? `متاح ${selectedVariant?.stock ?? 0}` : "نفذ المخزون"}
+        </p>
+      </div>
 
-          <div className="lg:col-span-7 space-y-6">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
-                  متوفر
-                </Badge>
-                {variants.length > 1 && (
-                  <span className="text-xs text-slate-400">أصناف متعددة</span>
-                )}
-              </div>
-              <h1 className="text-2xl md:text-3xl font-bold text-slate-900 leading-tight">
-                {product.name}
-              </h1>
-              {product.description && (
-                <p className="mt-3 text-slate-600 leading-relaxed">
-                  {product.description}
-                </p>
-              )}
-            </div>
-
-            {variants.length > 0 && (
-              <div className="border border-slate-200 rounded-xl bg-white p-4 shadow-sm">
-                <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                  اختر الصنف
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {variants.map((v) => {
-                    const isSelected = selectedVariant?.id === v.id
-                    return (
-                      <button
-                        key={v.id}
-                        onClick={() => {
-                          setSelectedVariant(v)
-                          setQuantity(1)
-                        }}
-                        className={`flex flex-col items-center gap-2 p-3 rounded-lg border text-start ${isSelected
-                          ? "border-amber-600 bg-amber-50 text-amber-700"
-                          : "border-slate-200 text-slate-600 hover:border-amber-300 hover:bg-amber-50 transition-colors"}`}
-                        disabled={v.stock === 0}
-                      >
-                        <span className="font-medium text-sm">{v.name}</span>
-                        {v.price_adjust_cents > 0 && (
-                          <span className="text-xs text-slate-400">
-                            +{formatPriceWithSymbol(v.price_adjust_cents)}
-                          </span>
-                        )}
-                        <span className="text-xs font-bold">
-                          {v.stock === 0
-                            ? "نفذ"
-                            : formatPriceWithSymbol(product.base_price_cents + v.price_adjust_cents)}
-                        </span>
-                        {v.stock === 0 && (
-                          <span className="text-[10px] text-red-500">
-                            نفذ المخزون
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="border border-slate-200 rounded-xl bg-white p-4 shadow-sm">
-              <div className="flex items-baseline justify-between gap-3 mb-4">
-                <span className="text-2xl font-bold text-slate-900">
-                  {formatPriceWithSymbol(unitPrice)}
-                </span>
-                <span className="text-sm text-slate-500">للكمية</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <label className="text-sm font-medium text-slate-700">الكمية</label>
-                <div className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white">
-                  <button
-                    onClick={() =>
-                      setQuantity((q) => Math.max(1, q - 1))
-                    }
-                    disabled={quantity === 1 || !inStock}
-                    className="flex h-9 w-9 items-center justify-center rounded-l-lg border-r border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-50"
-                    aria-label="تقليل الكمية"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    value={quantity}
-                    onChange={(e) => {
-                      const v = Math.max(1, Number(e.target.value) || 1)
-                      setQuantity(v)
-                    }}
-                    min="1"
-                    max={selectedVariant?.stock ?? 1}
-                    className="w-12 text-center text-slate-900 font-medium border-x-0 focus:ring-0"
-                  />
-                  <button
-                    onClick={() => setQuantity((q) => q + 1)}
-                    disabled={!inStock || quantity >= (selectedVariant?.stock ?? 1)}
-                    className="flex h-9 w-9 items-center justify-center rounded-r-lg bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-50"
-                    aria-label="زيادة الكمية"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-baseline justify-between">
-                <span className="text-sm font-medium text-slate-600">
-                  المجموع الفرعي
-                </span>
-                <span className="text-xl font-bold text-amber-700">
-                  {formatPriceWithSymbol(totalPrice)}
-                </span>
-              </div>
-            </div>
-
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={buttonDisabled}
-              onClick={handleAdd}
-              className={`w-full py-3 ${added ? "bg-emerald-600" : ""}`}
-            >
-              {buttonText}
-            </Button>
-            <p className="text-xs text-center text-slate-500">
-              الدفع عند الاستلام • توصيل لجميع المحافظات
-            </p>
-          </div>
+      <div className="mt-4 overflow-hidden rounded-3xl border border-stone-200 bg-white">
+        <div className="h-48 bg-stone-100 md:h-72">
+          <ProductImage
+            src={firstImage?.url}
+            alt={firstImage?.alt_text || product.name}
+            className="h-full w-full object-contain"
+          />
         </div>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 md:hidden border-t border-slate-200 bg-white/90 backdrop-blur p-4 px-6">
-        <div className="flex items-baseline gap-3">
-          <span className="text-lg font-bold text-slate-900">
-            {formatPriceWithSymbol(totalPrice)}
-          </span>
-          <span className="text-sm text-slate-500">إجمالي</span>
+      {product.description && (
+        <p className="mt-3 text-sm leading-6 text-stone-600">{product.description}</p>
+      )}
+
+      {variants.length > 0 && (
+        <section
+          id="variants"
+          className={`mt-4 scroll-mt-28 rounded-2xl border bg-white p-4 ${
+            highlightVariants ? "border-teal-800 ring-2 ring-teal-200" : "border-stone-200"
+          }`}
+        >
+          <h2 className="mb-3 text-sm font-bold">اختار الصنف</h2>
+          <div className="grid grid-cols-2 gap-2">
+            {variants.map((variant) => {
+              const selected = selectedVariant?.id === variant.id
+              return (
+                <button
+                  key={variant.id}
+                  type="button"
+                  disabled={variant.stock === 0}
+                  onClick={() => {
+                    setSelectedVariant(variant)
+                    setQuantity(1)
+                  }}
+                  className={`rounded-xl border px-3 py-3 text-start ${
+                    selected ? "border-teal-800 bg-teal-50" : "border-stone-200 bg-white"
+                  } disabled:opacity-50`}
+                >
+                  <span className="block text-sm font-semibold">{variant.name}</span>
+                  <span className="mt-1 block text-sm font-bold text-teal-800">
+                    {formatPriceWithSymbol(product.base_price_cents + variant.price_adjust_cents)}
+                  </span>
+                  <span className="mt-1 block text-xs text-stone-500">
+                    {variant.stock === 0 ? "نفذ المخزون" : `متاح ${variant.stock}`}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-semibold">الكمية</span>
+          <div className="inline-flex items-center rounded-xl border border-stone-200">
+            <button
+              type="button"
+              onClick={() => setQuantity((value) => Math.max(1, value - 1))}
+              disabled={quantity === 1 || !inStock}
+              className="flex size-10 items-center justify-center disabled:opacity-40"
+              aria-label="تقليل الكمية"
+            >
+              −
+            </button>
+            <span className="min-w-8 text-center font-semibold">{quantity}</span>
+            <button
+              type="button"
+              onClick={() => setQuantity((value) => value + 1)}
+              disabled={!inStock || quantity >= (selectedVariant?.stock ?? 1)}
+              className="flex size-10 items-center justify-center disabled:opacity-40"
+              aria-label="زيادة الكمية"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
+          <span className="text-sm text-stone-600">الإجمالي</span>
+          <span className="text-lg font-bold text-teal-800">{formatPriceWithSymbol(totalPrice)}</span>
         </div>
         <Button
           variant="primary"
-          disabled={buttonDisabled}
+          disabled={!selectedVariant || !inStock}
           onClick={handleAdd}
-          className="mt-3 w-full py-3 text-base"
+          className="mt-4 hidden w-full py-3 md:inline-flex"
         >
-          {selectedVariant && inStock ? "أضف إلى السلة" : "اختر الصنف"}
+          {buttonText}
         </Button>
+        <Button
+          variant="outline"
+          disabled={!selectedVariant || !inStock}
+          onClick={buyNow}
+          className="mt-2 hidden w-full py-3 md:inline-flex"
+        >
+          اشتري دلوقتي
+        </Button>
+      </section>
+
+      <RelatedProducts productId={product.id} categoryId={product.category_id} />
+
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-stone-200 bg-white/95 p-3 backdrop-blur md:hidden">
+        <div className="mx-auto flex max-w-5xl items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-stone-500">{selectedVariant?.name || "اختار الصنف"}</p>
+            <p className="font-bold text-teal-800">{formatPriceWithSymbol(totalPrice)}</p>
+          </div>
+          <button
+            type="button"
+            disabled={!selectedVariant || !inStock}
+            onClick={handleAdd}
+            className="rounded-xl bg-teal-800 px-3 py-2.5 text-sm font-semibold text-white disabled:bg-stone-300"
+          >
+            {buttonText}
+          </button>
+          <button
+            type="button"
+            disabled={!selectedVariant || !inStock}
+            onClick={buyNow}
+            className="rounded-xl border border-teal-800 px-3 py-2.5 text-sm font-semibold text-teal-900 disabled:border-stone-300 disabled:text-stone-400"
+          >
+            اشتري
+          </button>
+        </div>
       </div>
-    </div>
+    </PageShell>
+  )
+}
+
+function RelatedProducts({
+  productId,
+  categoryId,
+}: {
+  productId: number
+  categoryId: number | null
+}): React.ReactElement | null {
+  const { data: categories } = useCategories()
+  const categorySlug = categories.find((category) => category.id === categoryId)?.slug
+  const { products } = useProducts(
+    { category: categorySlug, page: 1, perPage: 8 },
+    undefined,
+  )
+  const related = products.filter((item) => item.id !== productId).slice(0, 4)
+  if (!categorySlug || related.length === 0) return null
+  return (
+    <section className="mt-6">
+      <h2 className="mb-3 text-lg font-bold">منتجات مشابهة</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {related.map((item) => (
+          <ProductCard key={item.id} product={item} />
+        ))}
+      </div>
+    </section>
   )
 }

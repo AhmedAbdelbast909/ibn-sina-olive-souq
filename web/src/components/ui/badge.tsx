@@ -9,7 +9,7 @@ interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 const variants = {
   default: "bg-slate-100 text-slate-700 border border-slate-200",
   success: "bg-emerald-100 text-emerald-800 border border-emerald-200",
-  warning: "bg-amber-100 text-amber-800 border border-amber-200",
+  warning: "bg-teal-100 text-teal-900 border border-teal-200",
   outline: "bg-transparent text-slate-600 border border-slate-300",
 }
 

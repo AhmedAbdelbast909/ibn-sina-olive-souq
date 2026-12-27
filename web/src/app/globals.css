@@ -4,25 +4,26 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --background: 40 20% 97%;
+    --foreground: 200 18% 10%;
+    --muted: 160 12% 94%;
+    --muted-foreground: 200 8% 38%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 24 10% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --primary: 210 100% 50%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --radius: 0.75rem;
+    --card-foreground: 24 10% 12%;
+    --border: 30 16% 88%;
+    --input: 30 16% 88%;
+    --primary: 175 64% 24%;
+    --primary-foreground: 40 20% 97%;
+    --secondary: 40 20% 94%;
+    --secondary-foreground: 24 10% 12%;
+    --accent: 40 20% 94%;
+    --accent-foreground: 24 10% 12%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --radius: 0.9rem;
+    --font-arabic: "Cairo", "Segoe UI", Tahoma, sans-serif;
   }
 
   * {
@@ -31,13 +32,15 @@
 
   html {
     scroll-behavior: smooth;
+    scroll-padding-bottom: 8.5rem;
   }
 
   body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
+    background:
+      radial-gradient(circle at top, rgba(15, 118, 110, 0.10), transparent 32%),
+      #f4f6f5;
+    color: #12201c;
     font-family: var(--font-arabic);
-    font-feature-settings: "rlig" 1, "calt" 1;
     line-height: 1.6;
     margin: 0;
   }
@@ -65,5 +68,14 @@
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }

@@ -1,0 +1,45 @@
+{
+  "name": "AutoVerse store chat",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "autoverse-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Chat webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nconst message = String(body.message || '');\nconst catalog = Array.isArray(body.catalog) ? body.catalog : [];\nconst hit = catalog.find((item) => message.includes(item.name) || message.toLowerCase().includes(String(item.slug || '')));\nreturn [{\n  json: {\n    reply: hit ? `لقيت ${hit.name}. فتحتلك صفحة المنتج.` : 'اسأل عن اسم منتج من الكتالوج، وأنا أفتحلك صفحته.',\n    actions: hit ? [{ type: 'open_product', slug: hit.slug }] : [{ type: 'open_path', path: '/products' }]\n  }\n}];"
+      },
+      "name": "Build reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 0]
+    }
+  ],
+  "connections": {
+    "Chat webhook": {
+      "main": [[{ "node": "Build reply", "type": "main", "index": 0 }]]
+    },
+    "Build reply": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  }
+}

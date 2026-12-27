@@ -117,6 +117,54 @@ describe("catalog and integrations", () => {
     }
   });
 
+  it("looks up a storefront order without putting the phone in the URL", async () => {
+    const { db, path } = setupDb();
+    const product = createProduct(db, {
+      name: "منتج تتبع",
+      priceCents: 20000,
+      variants: [{ name: "افتراضي", stock: 2 }],
+    });
+    const config = loadConfig({
+      NODE_ENV: "test",
+      PUBLIC_BASE_URL: "http://localhost:3000",
+      DATABASE_PATH: path,
+    });
+    const { app } = await buildApp(config, db);
+    try {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/store/orders",
+        headers: { "idempotency-key": "lookup-1" },
+        payload: {
+          customer_name: "أحمد علي",
+          customer_phone: "01012345678",
+          customer_address: "شارع التحرير عمارة 12",
+          governorate: "القاهرة",
+          city: "مدينة نصر",
+          items: [{ variant_id: product.variants[0].id, quantity: 1 }],
+        },
+      });
+      expect(created.statusCode).toBe(200);
+      const number = (created.json() as { number: string }).number;
+      const lookup = await app.inject({
+        method: "POST",
+        url: `/api/store/orders/${number}/lookup`,
+        payload: { phone: "01012345678" },
+      });
+      expect(lookup.statusCode).toBe(200);
+      expect(lookup.json()).toMatchObject({ number, customer_phone: "01012345678" });
+      const denied = await app.inject({
+        method: "POST",
+        url: `/api/store/orders/${number}/lookup`,
+        payload: { phone: "01000000000" },
+      });
+      expect(denied.statusCode).toBe(404);
+    } finally {
+      await app.close();
+      teardown(db, path);
+    }
+  });
+
   it("serves uploaded product images with the correct content type", async () => {
     const { db, path } = setupDb();
     const uploadDir = `./data/test-uploads-${Date.now()}-${Math.random().toString(36).slice(2)}`;

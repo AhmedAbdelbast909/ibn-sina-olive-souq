@@ -8,7 +8,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants = {
-  primary: "bg-amber-600 text-white hover:bg-amber-700 active:bg-amber-800",
+  primary: "bg-teal-800 text-white hover:bg-teal-900 active:bg-teal-950",
   secondary: "bg-slate-900 text-white hover:bg-slate-800",
   outline: "border border-slate-300 bg-transparent hover:bg-slate-100 text-slate-900",
   ghost: "bg-transparent hover:bg-slate-100 text-slate-600",

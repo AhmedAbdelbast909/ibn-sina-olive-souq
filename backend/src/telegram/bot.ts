@@ -1,4 +1,4 @@
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, Keyboard } from "grammy";
 import type { AppConfig } from "../config.js";
 import type { StoreDb } from "../db/client.js";
 import { appendAudit } from "../db/client.js";
@@ -28,6 +28,7 @@ import { getProductById, listProducts } from "../store/products.js";
 import { clearSession, getSession, setSession, type BotSession } from "../store/sessions.js";
 import { getSettings, listCategories, updateSetting, type SettingsInput } from "../store/settings.js";
 import { getSalesSummary } from "../store/summary.js";
+import { MANAGER_SHORTCUTS, orderStatusAr } from "./ui.js";
 
 export type TelegramRuntime = {
   bot: Bot;
@@ -75,7 +76,7 @@ function orderText(order: OrderSummary): string {
     .join("\n");
   return [
     `طلب ${order.number}`,
-    `الحالة: ${order.status}`,
+    `الحالة: ${orderStatusAr(order.status)}`,
     `العميل: ${order.customer_name}`,
     `الموبايل: ${order.customer_phone}`,
     `العنوان: ${[order.governorate, order.city, order.customer_address].filter(Boolean).join(" - ")}`,
@@ -97,8 +98,33 @@ function orderKeyboard(order: OrderSummary): InlineKeyboard {
   }
   if (order.status === "shipped") kb.text("تم التسليم", `ord:deliver:${order.number}`).row();
   if (order.status === "delivered" && !order.paid) kb.text("تم التحصيل", `ord:collect:${order.number}`).row();
+  kb.text("رقم العميل", `ord:phone:${order.number}`).row();
   kb.text("القائمة", "menu:home");
   return kb;
+}
+
+function managerKeyboard(): Keyboard {
+  return new Keyboard()
+    .text(MANAGER_SHORTCUTS.newOrders)
+    .text(MANAGER_SHORTCUTS.stock)
+    .row()
+    .text(MANAGER_SHORTCUTS.summary)
+    .text(MANAGER_SHORTCUTS.menu)
+    .resized()
+    .persistent();
+}
+
+function dashboardText(db: StoreDb, settingsInput: SettingsInput): string {
+  const summary = getSalesSummary(db);
+  const settings = getSettings(db, settingsInput);
+  const low = listInventory(db).filter((item) => item.stock <= settings.low_stock_threshold);
+  return [
+    "أهلاً بيك. دي نظرة سريعة على المتجر:",
+    `طلبات جديدة: ${summary.pending_count}`,
+    `مخزون منخفض: ${low.length}`,
+    `مستحق بعد التسليم: ${money(summary.uncollected_cents)}`,
+    "اختار المهمة من القائمة أو من الأزرار تحت.",
+  ].join("\n");
 }
 
 function mainMenu(): InlineKeyboard {
@@ -119,6 +145,9 @@ function ordersMenu(): InlineKeyboard {
   return new InlineKeyboard()
     .text("جديدة", "menu:orders:pending")
     .text("مؤكدة", "menu:orders:confirmed")
+    .row()
+    .text("تحت التجهيز", "menu:orders:preparing")
+    .text("تم الشحن", "menu:orders:shipped")
     .row()
     .text("مسلّمة", "menu:orders:delivered")
     .text("ملغية", "menu:orders:cancelled")
@@ -152,7 +181,22 @@ export function createTelegramBot(
 
   bot.command("start", async (ctx) => {
     if (ctx.from) reset(ctx.from.id);
-    await ctx.reply("أهلاً بيك. اختار المهمة من القائمة.", { reply_markup: mainMenu() });
+    await ctx.reply(dashboardText(db, settingsInput), { reply_markup: managerKeyboard() });
+    await ctx.reply("القائمة الرئيسية", { reply_markup: mainMenu() });
+  });
+
+  bot.command("help", async (ctx) => {
+    await ctx.reply(
+      [
+        "أوامر سريعة:",
+        "/start لوحة المتجر",
+        "/help المساعدة دي",
+        "/cancel إلغاء الخطوة الحالية",
+        "الأزرار تحت الشاشة: الطلبات الجديدة، المخزون، ملخص المبيعات، القائمة.",
+        "من الطلب تقدر تأكد أو تجهّز أو تشحن أو تسلّم أو تحصّل. التحصيل منفصل عن التسليم.",
+      ].join("\n"),
+      { reply_markup: managerKeyboard() },
+    );
   });
 
   bot.command("cancel", async (ctx) => {
@@ -247,7 +291,7 @@ export function createTelegramBot(
     await ctx.reply("اختار حالة الطلبات:", { reply_markup: ordersMenu() });
   });
 
-  bot.callbackQuery(/menu:orders:(pending|confirmed|delivered|cancelled|all)/, async (ctx) => {
+  bot.callbackQuery(/menu:orders:(pending|confirmed|preparing|shipped|delivered|cancelled|all)/, async (ctx) => {
     await ctx.answerCallbackQuery();
     const status = ctx.match[1] === "all" ? undefined : ctx.match[1];
     const list = listOrders(db, { status, perPage: 8 });
@@ -280,9 +324,28 @@ export function createTelegramBot(
     for (const item of inventory.slice(0, 8)) {
       kb.text(`تعديل ${item.variant_name}`, `stk:${item.variant_id}`).row();
     }
-    kb.text("القائمة", "menu:home");
+    kb.text("المخزون المنخفض فقط", "menu:stock:low").text("القائمة", "menu:home");
     await ctx.reply(
       `${lines.join("\n") || "مفيش مخزون."}${low.length ? `\n\nتنبيه: ${low.length} صنف قرب يخلص أو خلص.` : ""}`,
+      { reply_markup: kb },
+    );
+  });
+
+  bot.callbackQuery("menu:stock:low", async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const settings = getSettings(db, settingsInput);
+    const low = listInventory(db).filter((item) => item.stock <= settings.low_stock_threshold);
+    if (!low.length) {
+      await ctx.reply("مفيش أصناف منخفضة دلوقتي.", { reply_markup: mainMenu() });
+      return;
+    }
+    const kb = new InlineKeyboard();
+    for (const item of low.slice(0, 8)) {
+      kb.text(`تعديل ${item.product_name} / ${item.variant_name}`, `stk:${item.variant_id}`).row();
+    }
+    kb.text("كل المخزون", "menu:stock").text("القائمة", "menu:home");
+    await ctx.reply(
+      low.map((item) => `${item.product_name} / ${item.variant_name}: ${item.stock}`).join("\n"),
       { reply_markup: kb },
     );
   });
@@ -414,6 +477,16 @@ export function createTelegramBot(
     });
   });
 
+  bot.callbackQuery(/ord:phone:(.+)/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const order = getOrderByNumber(db, ctx.match[1]);
+    if (!order) {
+      await ctx.reply("الطلب مش موجود.");
+      return;
+    }
+    await ctx.reply(`رقم العميل للطلب ${order.number}:\n${order.customer_phone}`);
+  });
+
   bot.callbackQuery(/ord:(confirm|cancel|prepare|deliver|collect):(.+)/, async (ctx) => {
     await ctx.answerCallbackQuery();
     const action = ctx.match[1];
@@ -469,6 +542,62 @@ export function createTelegramBot(
     if (!ctx.from) return;
     const text = ctx.message.text.trim();
     if (text.startsWith("/")) return;
+
+    if (text === MANAGER_SHORTCUTS.menu) {
+      reset(ctx.from.id);
+      await ctx.reply(dashboardText(db, settingsInput), { reply_markup: mainMenu() });
+      return;
+    }
+    if (text === MANAGER_SHORTCUTS.newOrders) {
+      reset(ctx.from.id);
+      const list = listOrders(db, { status: "pending", perPage: 8 });
+      if (!list.data.length) {
+        await ctx.reply("مفيش طلبات جديدة دلوقتي.", { reply_markup: ordersMenu() });
+        return;
+      }
+      for (const order of list.data) {
+        await ctx.reply(orderText(order), { reply_markup: orderKeyboard(order) });
+      }
+      return;
+    }
+    if (text === MANAGER_SHORTCUTS.stock) {
+      reset(ctx.from.id);
+      const settings = getSettings(db, settingsInput);
+      const inventory = listInventory(db);
+      const low = inventory.filter((item) => item.stock <= settings.low_stock_threshold);
+      const lines = inventory.map((item) => {
+        const flag = item.stock === 0 ? "خلص" : item.stock <= settings.low_stock_threshold ? "قرب يخلص" : "";
+        return `${item.product_name} / ${item.variant_name}: ${item.stock}${flag ? ` (${flag})` : ""}`;
+      });
+      const kb = new InlineKeyboard();
+      for (const item of inventory.slice(0, 8)) {
+        kb.text(`تعديل ${item.variant_name}`, `stk:${item.variant_id}`).row();
+      }
+      kb.text("المخزون المنخفض فقط", "menu:stock:low").text("القائمة", "menu:home");
+      await ctx.reply(
+        `${lines.join("\n") || "مفيش مخزون."}${low.length ? `\n\nتنبيه: ${low.length} صنف قرب يخلص أو خلص.` : ""}`,
+        { reply_markup: kb },
+      );
+      return;
+    }
+    if (text === MANAGER_SHORTCUTS.summary) {
+      reset(ctx.from.id);
+      const summary = getSalesSummary(db);
+      await ctx.reply(
+        [
+          `عدد الطلبات: ${summary.orders_count}`,
+          `قيد الانتظار: ${summary.pending_count}`,
+          `تم التسليم: ${summary.delivered_count}`,
+          `ملغي: ${summary.cancelled_count}`,
+          `قيمة الطلبات: ${money(summary.sales_cents)}`,
+          `تم تحصيله: ${money(summary.collected_cents)}`,
+          `مستحق بعد التسليم: ${money(summary.uncollected_cents)}`,
+        ].join("\n"),
+        { reply_markup: mainMenu() },
+      );
+      return;
+    }
+
     const session = getSession(db, ctx.from.id);
 
     if (/^كوبون\s+([A-Za-z0-9_-]+)\s+(\d{1,2})$/i.test(text)) {

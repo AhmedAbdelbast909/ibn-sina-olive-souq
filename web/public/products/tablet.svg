@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="جهاز لوحي">
+  <rect width="640" height="640" fill="#eef4f1"/>
+  <circle cx="90" cy="110" r="80" fill="#d7e8df"/>
+  <circle cx="540" cy="530" r="100" fill="#dce8e2"/>
+  <rect x="118" y="150" width="404" height="340" rx="28" fill="#1f2937"/>
+  <rect x="142" y="174" width="356" height="292" rx="12" fill="#ecfdf5"/>
+  <circle cx="320" cy="320" r="0" fill="#1f2937"/>
+  <rect x="300" y="162" width="40" height="6" rx="3" fill="#6b7280"/>
+  <rect x="186" y="220" width="180" height="16" rx="8" fill="#6ee7b7"/>
+  <rect x="186" y="252" width="120" height="12" rx="6" fill="#a7f3d0"/>
+</svg>

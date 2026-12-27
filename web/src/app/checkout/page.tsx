@@ -18,13 +18,18 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { LoadingSpinner, ErrorState } from "@/components/empty-state"
 import { useSettings } from "@/hooks/use-settings"
+import { ShippingNote } from "@/components/shipping-note"
+import { OrderLine } from "@/components/order-line"
 import { HelpCircle, CheckCircle2 } from "lucide-react"
+import { readCheckoutMemory, saveCheckoutMemory, saveLastOrder } from "@/lib/visitor-memory"
+import { LocationFields } from "@/components/location-fields"
 
 type Step = "form" | "review" | "confirmed" | "error"
 
 type FormData = {
   customer_name: string
   customer_phone: string
+  country: string
   governorate: string
   city: string
   customer_address: string
@@ -35,6 +40,7 @@ type FormData = {
 const emptyForm: FormData = {
   customer_name: "",
   customer_phone: "",
+  country: "",
   governorate: "",
   city: "",
   customer_address: "",
@@ -49,6 +55,7 @@ export default function CheckoutPage(): React.ReactElement | null {
   const { data: settings } = useSettings()
   const cartSubtotal = subtotal()
   const [quote, setQuote] = useState<ShippingQuote | null>(null)
+  const [quoteLoading, setQuoteLoading] = useState(false)
   const [quoteError, setQuoteError] = useState<string | null>(null)
   const [governorates, setGovernorates] = useState<GovernorateOption[]>([])
   const shipping = quote?.fee_cents ?? 0
@@ -80,12 +87,33 @@ export default function CheckoutPage(): React.ReactElement | null {
   }, [])
 
   useEffect(() => {
+    const saved = readCheckoutMemory()
+    if (!saved) return
+    setForm((current) => ({
+      ...current,
+      customer_name: current.customer_name || saved.customer_name,
+      customer_phone: current.customer_phone || saved.customer_phone,
+      governorate: current.governorate || saved.governorate,
+      city: current.city || saved.city,
+      customer_address: current.customer_address || saved.customer_address,
+    }))
+  }, [])
+
+  useEffect(() => {
+    if (!form.governorate || form.country || governorates.length === 0) return
+    const match = governorates.find((item) => item.name === form.governorate)
+    if (match) setForm((current) => ({ ...current, country: match.country || "EG" }))
+  }, [form.country, form.governorate, governorates])
+
+  useEffect(() => {
     if (!form.governorate) {
       setQuote(null)
+      setQuoteLoading(false)
       setQuoteError(null)
       return
     }
     let cancelled = false
+    setQuoteLoading(true)
     storeApi
       .quoteShipping(form.governorate, cartSubtotal)
       .then((res) => {
@@ -100,6 +128,9 @@ export default function CheckoutPage(): React.ReactElement | null {
           setQuoteError(err instanceof Error ? err.message : "تعذّر حساب رسوم الشحن")
         }
       })
+      .finally(() => {
+        if (!cancelled) setQuoteLoading(false)
+      })
     return () => {
       cancelled = true
     }
@@ -110,9 +141,10 @@ export default function CheckoutPage(): React.ReactElement | null {
     if (!form.customer_name.trim() || form.customer_name.trim().length < 3)
       next.customer_name = "اكتب الاسم بالكامل"
     if (!form.customer_phone.trim()) next.customer_phone = "رقم الموبايل مطلوب"
-    else if (!isValidCheckoutPhone(form.customer_phone.trim(), form.governorate, governorates))
+    else if (!isValidCheckoutPhone(form.customer_phone.trim(), form.country || form.governorate, governorates))
       next.customer_phone = "أدخل رقم موبايل صالح للدولة المختارة"
-    if (!form.governorate) next.governorate = "اختر المحافظة"
+    if (!form.country) next.country = "اختر الدولة"
+    if (!form.governorate) next.governorate = form.country === "EG" ? "اختر المحافظة" : "اختر المدينة"
     if (!form.city.trim()) next.city = "المنطقة/المدينة مطلوبة"
     if (!form.customer_address.trim() || form.customer_address.trim().length < 8)
       next.customer_address = "اكتب عنوان أوضح: شارع وعمارة"
@@ -144,6 +176,14 @@ export default function CheckoutPage(): React.ReactElement | null {
       setConfirmedTotal(order.total_cents)
       setConfirmedItems(items)
       sessionStorage.setItem("av_order_phone", order.customer_phone)
+      saveCheckoutMemory({
+        customer_name: form.customer_name.trim(),
+        customer_phone: form.customer_phone.trim(),
+        governorate: form.governorate,
+        city: form.city.trim(),
+        customer_address: form.customer_address.trim(),
+      })
+      saveLastOrder({ number: order.number, phone: order.customer_phone })
       clear()
       setStep("confirmed")
     } catch (err) {
@@ -205,14 +245,21 @@ export default function CheckoutPage(): React.ReactElement | null {
 
   const continueToReview = async () => {
     setSubmitError(null)
-    if (!quote) {
-      setQuoteError(quoteError || "اختَر المحافظة لحساب رسوم الشحن")
+    if (!validate()) {
+      setSubmitError("كمّل البيانات المطلوبة باللون الأحمر عشان نقدر نراجع الطلب")
+      const firstInvalid = document.querySelector<HTMLElement>("[data-invalid='true']")
+      firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" })
+      return
+    }
+    if (quoteLoading || !quote) {
+      setSubmitError(quoteError || "استنى لحظة لحد ما تظهر رسوم الشحن، وبعدين اضغط متابعة مرة واحدة")
       return
     }
     if (form.coupon_code.trim()) {
       try {
         await applyCoupon()
       } catch {
+        setSubmitError("كود الخصم مش صالح، سيبه فاضي أو اكتب كود صحيح")
         return
       }
     }
@@ -220,17 +267,20 @@ export default function CheckoutPage(): React.ReactElement | null {
   }
 
   return (
-    <div className="py-8">
+    <div className="py-5 pb-16">
       {step === "form" && (
         <CheckoutForm
           form={form}
           errors={errors}
           setForm={setForm}
           onContinue={continueToReview}
-          validate={validate}
+          items={items}
+          subtotal={cartSubtotal}
           governorates={governorates}
           quote={quote}
+          quoteLoading={quoteLoading}
           quoteError={quoteError}
+          formError={submitError}
           discount={discount}
           appliedCoupon={appliedCoupon}
           couponError={couponError}
@@ -284,10 +334,13 @@ function CheckoutForm({
   errors,
   setForm,
   onContinue,
-  validate,
+  items,
+  subtotal,
   governorates,
   quote,
+  quoteLoading,
   quoteError,
+  formError,
   discount,
   appliedCoupon,
   couponError,
@@ -297,10 +350,13 @@ function CheckoutForm({
   errors: Partial<Record<keyof FormData, string>>
   setForm: React.Dispatch<React.SetStateAction<FormData>>
   onContinue: () => void | Promise<void>
-  validate: () => boolean
+  items: CartItem[]
+  subtotal: number
   governorates: GovernorateOption[]
   quote: ShippingQuote | null
+  quoteLoading: boolean
   quoteError: string | null
+  formError: string | null
   discount: number
   appliedCoupon: string | null
   couponError: string | null
@@ -310,19 +366,69 @@ function CheckoutForm({
     <div className="max-w-2xl mx-auto px-4">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-slate-900 mb-2">إتمام الطلب</h1>
-        <p className="text-slate-600">أكمل بيانات التوصيل أدناه. الدفع عند الاستلام.</p>
+        <div className="mt-3 rounded-2xl border border-stone-200 bg-white p-3">
+          <ShippingNote compact />
+        </div>
+        <div className="mt-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <h2 className="text-sm font-bold text-stone-900">ملخص الطلب</h2>
+          <div className="mt-3 space-y-2">
+            {items.map((item) => (
+              <OrderLine
+                key={item.variant_id}
+                name={item.product_name}
+                variant={item.variant_name}
+                quantity={item.quantity}
+                unitCents={item.unit_price_cents}
+                lineCents={item.unit_price_cents * item.quantity}
+              />
+            ))}
+          </div>
+          <div className="mt-3 space-y-1 border-t border-stone-100 pt-3 text-sm">
+            <div className="flex justify-between">
+              <span className="text-stone-600">المجموع</span>
+              <span>{formatPriceWithSymbol(subtotal)}</span>
+            </div>
+            {discount > 0 && (
+              <div className="flex justify-between">
+                <span className="text-stone-600">الخصم</span>
+                <span className="text-emerald-700">-{formatPriceWithSymbol(discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span className="text-stone-600">التوصيل</span>
+              <span>
+                {quoteLoading
+                  ? "جاري الحساب..."
+                  : quote
+                    ? quote.free
+                      ? "مجاناً"
+                      : formatPriceWithSymbol(quote.fee_cents)
+                    : "بعد اختيار العنوان"}
+              </span>
+            </div>
+            <div className="flex justify-between pt-1 font-bold">
+              <span>الإجمالي التقديري</span>
+              <span className="text-teal-800">
+                {quote
+                  ? formatPriceWithSymbol(subtotal - discount + quote.fee_cents)
+                  : "يظهر بعد اختيار العنوان"}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <Card className="mb-6">
         <form noValidate className="space-y-5" onSubmit={(e) => {
           e.preventDefault()
-          if (validate()) void onContinue()
+          void onContinue()
         }}>
           <div className="grid md:grid-cols-2 gap-4">
             <Input
               id="customer_name"
               label="الاسم بالكامل"
               error={errors.customer_name}
+              data-invalid={errors.customer_name ? "true" : undefined}
               value={form.customer_name}
               onChange={(e) => setForm({ ...form, customer_name: e.target.value })}
             />
@@ -331,35 +437,26 @@ function CheckoutForm({
               label="رقم الجوال"
               type="tel"
               error={errors.customer_phone}
+              data-invalid={errors.customer_phone ? "true" : undefined}
               value={form.customer_phone}
               onChange={(e) => setForm({ ...form, customer_phone: e.target.value })}
             />
           </div>
-          <Select
-            id="governorate"
-            label="المحافظة"
-            error={errors.governorate}
-            value={form.governorate}
-            onChange={(e) =>
-              setForm({ ...form, governorate: e.target.value })
-            }
-          >
-            <option value="">اختر المحافظة / المدينة</option>
-            <optgroup label="مصر">
-              {governorates.filter((g) => !g.country || g.country === "EG").map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="الخليج">
-              {governorates.filter((g) => g.country && g.country !== "EG").map((g) => (
-                <option key={g.name} value={g.name}>
-                  {g.name}
-                </option>
-              ))}
-            </optgroup>
-          </Select>
+          <LocationFields
+            country={form.country}
+            governorate={form.governorate}
+            city={form.city}
+            governorates={governorates}
+            countryError={errors.country}
+            governorateError={errors.governorate}
+            cityError={errors.city}
+            onCountryChange={(country) => setForm((current) => ({ ...current, country, governorate: "", city: "" }))}
+            onGovernorateChange={(governorate) => setForm((current) => ({ ...current, governorate }))}
+            onCityChange={(city) => setForm((current) => ({ ...current, city }))}
+          />
+          {form.governorate && quoteLoading && (
+            <p className="text-sm text-slate-600">جاري حساب رسوم الشحن...</p>
+          )}
           {form.governorate && quote && (
             <p className="text-sm text-slate-600">
               رسوم التوصيل إلى {quote.governorate}:{" "}
@@ -369,16 +466,10 @@ function CheckoutForm({
           {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
           <div className="grid md:grid-cols-2 gap-4">
             <Input
-              id="city"
-              label="المنطقة / المدينة"
-              error={errors.city}
-              value={form.city}
-              onChange={(e) => setForm({ ...form, city: e.target.value })}
-            />
-            <Input
               id="customer_address"
               label="العنوان التفصيلي (شارع، عمارة، شقة)"
               error={errors.customer_address}
+              data-invalid={errors.customer_address ? "true" : undefined}
               value={form.customer_address}
               onChange={(e) =>
                 setForm({ ...form, customer_address: e.target.value })
@@ -391,17 +482,15 @@ function CheckoutForm({
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <Input
-                id="coupon_code"
-                label="كود الخصم (اختياري)"
-                value={form.coupon_code}
-                onChange={(e) => setForm({ ...form, coupon_code: e.target.value })}
-              />
-            </div>
-            <Button type="button" variant="outline" onClick={() => void onApplyCoupon()}>
-              تطبيق
+          <div className="space-y-2">
+            <Input
+              id="coupon_code"
+              label="كود الخصم (اختياري)"
+              value={form.coupon_code}
+              onChange={(e) => setForm({ ...form, coupon_code: e.target.value })}
+            />
+            <Button type="button" variant="outline" className="w-full" onClick={() => void onApplyCoupon()}>
+              تطبيق الكود
             </Button>
           </div>
           {appliedCoupon && (
@@ -416,19 +505,21 @@ function CheckoutForm({
               سيتم التواصل معك على رقم الجوال لتأكيد الطلب قبل التوصيل.
             </p>
           </div>
+          {formError && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {formError}
+            </p>
+          )}
           <Button
             variant="primary"
             type="submit"
+            disabled={quoteLoading}
             className="w-full mt-4 py-3 text-base"
           >
-            متابعة لمراجعة الطلب
+            {quoteLoading ? "جاري حساب الشحن..." : "متابعة لمراجعة الطلب"}
           </Button>
         </form>
       </Card>
-
-      <div className="text-sm text-slate-500 text-center">
-        الدفع عند الاستلام فقط — لا يوجد دفع إلكتروني.
-      </div>
     </div>
   )
 }
@@ -495,24 +586,14 @@ function OrderReview({
             <h3 className="text-sm font-semibold text-slate-900 mb-3">منتجات الطلب</h3>
             <div className="space-y-3">
               {items.map((item) => (
-                <div key={item.variant_id} className="flex justify-between items-start">
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">
-                      {item.product_name}
-                      {item.variant_name && (
-                        <span className="ml-2 text-xs text-slate-500">
-                          ({item.variant_name})
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      ×{item.quantity}
-                    </p>
-                  </div>
-                  <p className="text-sm font-bold text-slate-900 text-right">
-                    {formatPriceWithSymbol(item.unit_price_cents * item.quantity)}
-                  </p>
-                </div>
+                <OrderLine
+                  key={item.variant_id}
+                  name={item.product_name}
+                  variant={item.variant_name}
+                  quantity={item.quantity}
+                  unitCents={item.unit_price_cents}
+                  lineCents={item.unit_price_cents * item.quantity}
+                />
               ))}
             </div>
           </div>
@@ -541,14 +622,15 @@ function OrderReview({
               </div>
             )}
             <div className="flex justify-between text-base font-bold text-slate-900 pt-2 border-t">
-              <span>الإجمالي</span>
-              <span className="text-amber-700">{formatPriceWithSymbol(total)}</span>
+              <span>الإجمالي النهائي قبل التأكيد</span>
+              <span className="text-teal-800">{formatPriceWithSymbol(total)}</span>
             </div>
+            <ShippingNote compact />
           </div>
         </div>
       </Card>
 
-      <div className="mt-6 flex gap-3">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
         <Button
           variant="outline"
           onClick={onEdit}
@@ -567,7 +649,7 @@ function OrderReview({
               <LoadingSpinner className="size-4" /> جاري الإرسال...
             </span>
           ) : (
-            "تأكيد الطلب (دفع عند الاستلام)"
+            "تأكيد الطلب"
           )}
         </Button>
       </div>
@@ -589,7 +671,7 @@ function OrderConfirmed({
   const phone = sessionStorage.getItem("av_order_phone")
 
   return (
-    <div className="max-w-md mx-auto px-6 py-20 text-center">
+    <div className="mx-auto max-w-md px-4 py-8 text-center">
       <div className="flex items-center justify-center mb-6">
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
           <CheckCircle2 className="size-8" />
@@ -599,11 +681,9 @@ function OrderConfirmed({
       <p className="text-slate-600 mb-6">
         شكراً لك، هنتواصل معاك على {telPhone(phone)} لتأكيد الطلب وتحديد موعد التوصيل.
       </p>
-      <div className="inline-flex items-center justify-center rounded-xl border border-amber-200 bg-amber-50 p-4 mb-8 text-left">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-xs font-bold text-amber-600 uppercase">رقم الطلب</span>
-        </div>
-        <p className="text-xl font-mono font-bold text-slate-900">{number}</p>
+      <div className="mb-8 rounded-2xl border border-teal-200 bg-teal-50 p-4">
+        <p className="text-xs font-bold text-teal-800">رقم الطلب</p>
+        <p className="mt-1 text-xl font-bold text-stone-900">{number}</p>
         {phone && (
           <p className="mt-2 text-xs text-slate-500">
             احتفظ برقم الطلب للمراجعة والاستعلام.
@@ -611,28 +691,35 @@ function OrderConfirmed({
         )}
       </div>
       <div className="mb-8">
-        <h3 className="text-sm font-semibold text-slate-900 mb-3 text-left">ملخص الطلب</h3>
-        <div className="text-left space-y-2 text-sm">
+        <h3 className="mb-3 text-sm font-semibold text-stone-900">ملخص الطلب</h3>
+        <div className="space-y-2 text-sm">
           {items.map((item) => (
-            <div key={item.variant_id} className="flex justify-between">
-              <span className="text-slate-600">
-                {item.product_name}
-                {item.variant_name && ` (${item.variant_name})`}
-              </span>
-              <span className="font-medium text-slate-900">
-                {formatPriceWithSymbol(item.unit_price_cents * item.quantity)}
-              </span>
-            </div>
+            <OrderLine
+              key={item.variant_id}
+              name={item.product_name}
+              variant={item.variant_name}
+              quantity={item.quantity}
+              unitCents={item.unit_price_cents}
+              lineCents={item.unit_price_cents * item.quantity}
+            />
           ))}
           <div className="mt-3 pt-3 border-t border-slate-200 flex justify-between text-base font-bold text-slate-900">
             <span>الإجمالي</span>
-            <span className="text-amber-700">{formatPriceWithSymbol(total)}</span>
+            <span className="text-teal-800">{formatPriceWithSymbol(total)}</span>
           </div>
         </div>
       </div>
-      <Button variant="primary" onClick={onDone} className="w-full py-3">
-        العودة للرئيسية
-      </Button>
+      <div className="space-y-2">
+        <Link
+          href="/track"
+          className="inline-flex w-full items-center justify-center rounded-lg bg-teal-800 px-6 py-3 text-base font-medium text-white hover:bg-teal-800"
+        >
+          تتبع الطلب
+        </Link>
+        <Button variant="outline" onClick={onDone} className="w-full py-3">
+          العودة للرئيسية
+        </Button>
+      </div>
     </div>
   )
 }
@@ -642,8 +729,12 @@ function isValidCheckoutPhone(
   governorate: string,
   governorates: GovernorateOption[],
 ): boolean {
-  const digits = phone.replace(/\D/g, "")
-  const country = governorates.find((item) => item.name === governorate)?.country ?? "EG"
+  const digits = phone
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/\D/g, "")
+  const country = governorate.length === 2
+    ? governorate
+    : governorates.find((item) => item.name === governorate)?.country ?? "EG"
   if (country === "SA" || country === "AE") return /^05[0-9]{8}$/.test(digits)
   if (country === "KW") return /^[569][0-9]{7}$/.test(digits)
   if (country === "QA") return /^[3567][0-9]{7}$/.test(digits)
@@ -656,7 +747,7 @@ function telPhone(phone: string | null): React.ReactElement | null {
   if (!phone) return null
   return (
     <span className="text-slate-600">
-      <a href={`tel:${phone}`} className="text-amber-600 hover:underline">
+      <a href={`tel:${phone}`} className="text-teal-800 hover:underline">
         {phone}
       </a>
     </span>

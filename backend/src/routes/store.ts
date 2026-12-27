@@ -282,4 +282,29 @@ export function registerStoreRoutes(app: ReturnType<typeof Fastify>, deps: Store
       return reply.send(order);
     },
   );
+
+  api.post(
+    "/orders/:number/lookup",
+    {
+      schema: {
+        params: { type: "object", properties: { number: { type: "string" } }, required: ["number"] },
+        body: {
+          type: "object",
+          required: ["phone"],
+          properties: { phone: { type: "string" } },
+        },
+      },
+    },
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const phone = (request.body as { phone?: string }).phone;
+      if (!phone) return reply.code(400).send({ error: "phone_required" });
+      const order = deps.getOrderByNumber(
+        deps.db,
+        (request.params as { number: string }).number,
+        phone,
+      );
+      if (!order) return reply.code(404).send({ error: "order not found" });
+      return reply.send(order);
+    },
+  );
 }

@@ -10,7 +10,7 @@
 2. Copy `.env.example` to `.env` and set secrets.
 3. Set `PUBLIC_BASE_URL` and `WEB_ORIGIN` to the public URL.
 4. `docker compose -f docker-compose.prod.yml up -d --build`
-5. Seed once: `docker compose -f docker-compose.prod.yml exec backend node dist/src/seed.js`
+5. أول تشغيل بيعمل قاعدة البيانات ويزرع المنتجات تلقائياً. لو احتجت إعادة الزرع على قاعدة فاضية: `docker compose -f docker-compose.prod.yml exec backend node dist/src/seed.js`
 
 ## Domain
 Point the domain A record to the server IP, then set:

@@ -1,9 +1,11 @@
 import { loadConfig } from "./config.js";
 import { buildApp } from "./app.js";
+import { seedStore } from "./seed.js";
 import { startTelegramBot } from "./telegram/bot.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  seedStore(config.DATABASE_PATH);
   const { app, telegram } = await buildApp(config);
   if (telegram && config.TELEGRAM_MODE === "webhook") {
     await telegram.bot.init();

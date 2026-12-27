@@ -23,11 +23,25 @@ export function apiUrl(path: string): string {
   return `${base}/api/store${p}`
 }
 
+function storeAssetPath(src: string): string | null {
+  if (src.startsWith("/products/") || src.startsWith("/uploads/")) return src
+  if (!/^https?:\/\//i.test(src)) return null
+  try {
+    const parsed = new URL(src)
+    if (parsed.pathname.startsWith("/products/") || parsed.pathname.startsWith("/uploads/")) {
+      return parsed.pathname
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 export function imageUrl(src?: string | null, width?: number): string {
   if (!src) return ""
-  const base = API_URL.replace(/\/+$/, "")
-  const url = src.startsWith("http") ? src : `${base}${src}`
-  if (width) return `${url}?w=${width}`
+  const localPath = storeAssetPath(src)
+  const url = localPath ?? (src.startsWith("http") ? src : src.startsWith("/") ? src : `/${src}`)
+  if (width) return `${url}${url.includes("?") ? "&" : "?"}w=${width}`
   return url
 }
 
@@ -128,6 +142,7 @@ export type CartItem = {
   variant_name: string | null
   unit_price_cents: number
   quantity: number
+  image_url?: string | null
 }
 
 async function fetchJson(path: string, init?: RequestInit): Promise<unknown> {
@@ -141,7 +156,7 @@ async function fetchJson(path: string, init?: RequestInit): Promise<unknown> {
   })
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new Error(body.error || `request failed (${res.status})`)
+    throw new Error(storeErrorMessage(body.error || `request failed (${res.status})`))
   }
   return res.json()
 }
@@ -187,13 +202,25 @@ export const storeApi = {
       headers: { "Idempotency-Key": body.idempotencyKey },
     }) as Promise<Order>,
   getOrder: (number: string, phone: string) =>
-    fetchJson(`/orders/${encodeURIComponent(number)}?phone=${encodeURIComponent(phone)}`) as Promise<Order>,
+    fetchJson(`/orders/${encodeURIComponent(number)}/lookup`, {
+      method: "POST",
+      body: JSON.stringify({ phone }),
+    }) as Promise<Order>,
   listGovernorates: () =>
     fetchJson(`/shipping/governorates`) as Promise<{ data: GovernorateOption[] }>,
   quoteShipping: (governorate: string, subtotalCents: number) =>
     fetchJson(
       `/shipping/quote?governorate=${encodeURIComponent(governorate)}&subtotal_cents=${encodeURIComponent(String(subtotalCents))}`,
     ) as Promise<ShippingQuote>,
+  chat: (body: { message: string; session_id: string; page?: string }) =>
+    fetchJson(`/chat`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }) as Promise<{
+      reply: string
+      source: "webhook" | "store"
+      actions: Array<{ type: "open_product"; slug: string } | { type: "open_path"; path: string }>
+    }>,
   quoteCoupon: (code: string, subtotalCents: number) =>
     fetchJson(`/coupons/quote`, {
       method: "POST",
@@ -215,21 +242,49 @@ const CHECKOUT_ERRORS: Record<string, string> = {
   coupon_code_required: "اكتب كود الخصم",
   insufficient_stock: "الكمية المطلوبة مش متاحة",
   store_closed: "المتجر مقفول حالياً",
+  "order not found": "مفيش طلب مطابق لرقم الطلب والموبايل دول",
+  order_not_found: "مفيش طلب مطابق لرقم الطلب والموبايل دول",
+  "product not found": "المنتج غير متوفر",
+  product_not_found: "المنتج غير متوفر",
+  "not found": "الصفحة أو العنصر غير موجود",
 }
 
-export function checkoutErrorMessage(error: string): string {
+export function storeErrorMessage(error: string): string {
   return CHECKOUT_ERRORS[error] || error
 }
 
+export function checkoutErrorMessage(error: string): string {
+  return storeErrorMessage(error)
+}
+
 export function formatPrice(cents: number): string {
+  const whole = cents % 100 === 0
   return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
   }).format(cents / 100)
 }
 
 export function formatPriceWithSymbol(cents: number): string {
   return `${formatPrice(cents)} ج.م`
+}
+
+export function formatProductPrice(product: Product): string {
+  const prices = (product.variants ?? []).map(
+    (variant) => product.base_price_cents + (variant.price_adjust_cents ?? 0),
+  )
+  if (prices.length === 0) return formatPriceWithSymbol(product.base_price_cents)
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  if (min === max) return formatPriceWithSymbol(min)
+  return `\u2066${formatPrice(min)} – ${formatPrice(max)}\u2069 ج.م`
+}
+
+export function formatProductCount(count: number): string {
+  if (count === 1) return "منتج واحد"
+  if (count === 2) return "منتجين"
+  if (count >= 3 && count <= 10) return `${count} منتجات`
+  return `${count} منتج`
 }
 
 export function parseEGP(amount: string): number {

@@ -17,7 +17,7 @@ export function EmptyState({
             strokeLinecap="round"
             strokeLinejoin="round"
             strokeWidth={1}
-            d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
           />
         </svg>
       </div>
@@ -85,7 +85,7 @@ export function ErrorState({
       {onRetry && (
         <button
           onClick={onRetry}
-          className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-amber-600 hover:underline"
+          className="mt-6 inline-flex items-center gap-2 text-sm font-medium text-teal-800 hover:underline"
           aria-label="إعادة المحاولة"
         >
           <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

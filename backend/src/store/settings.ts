@@ -56,3 +56,16 @@ export function updateSetting(db: StoreDb, key: string, value: unknown): void {
 export function listCategories(db: StoreDb): CategoryDto[] {
   return db.prepare(`SELECT id, name, slug FROM categories ORDER BY name ASC`).all() as unknown as CategoryDto[];
 }
+
+export function listStorefrontCategories(db: StoreDb): CategoryDto[] {
+  return db
+    .prepare(
+      `SELECT c.id, c.name, c.slug
+       FROM categories c
+       WHERE EXISTS (
+         SELECT 1 FROM products p WHERE p.category_id = c.id AND p.is_active = 1
+       )
+       ORDER BY c.name ASC`,
+    )
+    .all() as unknown as CategoryDto[];
+}

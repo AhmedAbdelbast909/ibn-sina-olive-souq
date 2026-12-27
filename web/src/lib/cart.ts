@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { CartItem } from "@/lib/api"
+import { storeApi, type CartItem } from "@/lib/api"
 
 type CartState = {
   items: CartItem[]
@@ -63,4 +63,28 @@ export function useCartHydrated(): boolean {
   }, [])
 
   return hydrated
+}
+
+export function useCartCatalogSync(): void {
+  const hydrated = useCartHydrated()
+
+  useEffect(() => {
+    if (!hydrated) return
+    const items = useCartStore.getState().items
+    if (items.length === 0) return
+    let cancelled = false
+    storeApi
+      .listProducts({ page: 1, perPage: 100 })
+      .then((res) => {
+        if (cancelled) return
+        const available = new Set(res.data.flatMap((product) => product.variants.map((variant) => variant.id)))
+        for (const item of useCartStore.getState().items) {
+          if (!available.has(item.variant_id)) useCartStore.getState().remove(item.variant_id)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [hydrated])
 }

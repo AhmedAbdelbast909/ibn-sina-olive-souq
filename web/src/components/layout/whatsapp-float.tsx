@@ -1,6 +1,5 @@
 "use client"
 
-import { Button } from "@/components/ui/button"
 import { useSettings } from "@/hooks/use-settings"
 import { MessageCircle } from "lucide-react"
 
@@ -11,7 +10,8 @@ export function WhatsAppFloat(): React.ReactElement | null {
   if (isLoading || !number) return null
 
   const clean = number.replace(/\s/g, "")
-  const text = encodeURIComponent("أهلاً، أريد الاستفسار عن منتج من متجر AutoVerse")
+  const storeName = settings?.name?.trim() || "المتجر"
+  const text = encodeURIComponent(`أهلاً، أريد الاستفسار عن منتج من ${storeName}`)
   const href = `https://wa.me/${clean}?text=${text}`
 
   return (
@@ -19,7 +19,7 @@ export function WhatsAppFloat(): React.ReactElement | null {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed bottom-4 start-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-green-500 text-white shadow-lg hover:bg-green-600 transition-all active:scale-95"
+      className="fixed bottom-24 start-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-green-500 text-white shadow-lg md:bottom-4"
       aria-label="تواصل معنا عبر واتساب"
     >
       <MessageCircle className="size-6" />
