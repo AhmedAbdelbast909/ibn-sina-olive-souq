@@ -4,7 +4,17 @@ import { join } from "node:path";
 import { loadConfig } from "../src/config.js";
 import { buildApp } from "../src/app.js";
 import { openStoreDb } from "../src/db/client.js";
-import { archiveProduct, createProduct, setVariantStock } from "../src/store/catalog.js";
+import {
+  addProductVariant,
+  archiveProduct,
+  createProduct,
+  deleteCategoryIfEmpty,
+  ensureCategory,
+  renameCategory,
+  setVariantStock,
+} from "../src/store/catalog.js";
+import { createCoupon, listCoupons, setCouponActive } from "../src/store/coupons.js";
+import { blockPhone, listBlockedPhones, unblockPhone } from "../src/store/risk.js";
 import { getProduct, listProducts } from "../src/store/products.js";
 import { getSettings, updateSetting } from "../src/store/settings.js";
 import { isTelegramOwner } from "../src/telegram/bot.js";
@@ -40,6 +50,44 @@ describe("catalog and integrations", () => {
       archiveProduct(db, product.id);
       expect(getProduct(db, product.slug)).toBeNull();
       expect(listProducts(db, { includeInactive: true }).total).toBe(1);
+    } finally {
+      teardown(db, path);
+    }
+  });
+
+  it("lets the owner manage variants, categories, coupons, blocked phones, and tagline", () => {
+    const { db, path } = setupDb();
+    try {
+      const product = createProduct(db, {
+        name: "زيت تجربة",
+        priceCents: 18000,
+        categoryName: "زيوت",
+        variants: [{ name: "افتراضي", stock: 3 }],
+      });
+      const withVariant = addProductVariant(db, product.id, "٥٠٠ مل", 6);
+      expect(withVariant.variants.map((variant) => variant.name)).toContain("٥٠٠ مل");
+
+      const categoryId = ensureCategory(db, "هدايا");
+      expect(renameCategory(db, categoryId, "علب هدايا").name).toBe("علب هدايا");
+      deleteCategoryIfEmpty(db, categoryId);
+      expect(() => deleteCategoryIfEmpty(db, product.category_id!)).toThrow("category_not_empty");
+
+      const coupon = createCoupon(db, { code: "SAVE10", kind: "percent", value: 10 });
+      expect(setCouponActive(db, coupon.code, false)?.active).toBe(false);
+      expect(listCoupons(db)[0]?.active).toBe(false);
+
+      blockPhone(db, "01012345678", "تجربة");
+      expect(listBlockedPhones(db)).toHaveLength(1);
+      unblockPhone(db, "01012345678");
+      expect(listBlockedPhones(db)).toHaveLength(0);
+
+      updateSetting(db, "store_tagline", "وصف جديد للصفحة");
+      expect(getSettings(db, {
+        storeName: "المتجر",
+        shippingFeeCents: 5000,
+        freeShippingThresholdCents: 50000,
+        lowStockThreshold: 5,
+      }).tagline).toBe("وصف جديد للصفحة");
     } finally {
       teardown(db, path);
     }

@@ -25,6 +25,7 @@ export function getSettings(db: StoreDb, input: SettingsInput): SettingsDto {
   const storedFreeShipping = row("free_shipping_threshold_cents");
   const storedLowStock = row("low_stock_threshold");
   const storedOpen = row("store_open");
+  const storedTagline = row("store_tagline");
 
   return {
     name: typeof storedName === "string" ? storedName : input.storeName,
@@ -42,6 +43,7 @@ export function getSettings(db: StoreDb, input: SettingsInput): SettingsDto {
     low_stock_threshold:
       typeof storedLowStock === "number" ? storedLowStock : input.lowStockThreshold,
     store_open: storedOpen === false ? false : true,
+    tagline: typeof storedTagline === "string" ? storedTagline : undefined,
   };
 }
 

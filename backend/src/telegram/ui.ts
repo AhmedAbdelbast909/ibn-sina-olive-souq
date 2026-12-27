@@ -12,8 +12,10 @@ export function orderStatusAr(status: string): string {
 }
 
 export const MANAGER_SHORTCUTS = {
+  addProduct: "إضافة منتج",
+  products: "المنتجات",
   newOrders: "الطلبات الجديدة",
   stock: "المخزون",
-  summary: "ملخص المبيعات",
+  settings: "إعدادات المتجر",
   menu: "القائمة",
 } as const;

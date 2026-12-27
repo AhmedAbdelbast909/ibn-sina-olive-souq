@@ -12,6 +12,7 @@ export interface SettingsDto {
   free_shipping_threshold_cents: number;
   low_stock_threshold: number;
   store_open?: boolean;
+  tagline?: string;
 }
 
 export interface CategoryDto {

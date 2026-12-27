@@ -58,3 +58,14 @@ export function blockPhone(db: StoreDb, phone: string, reason?: string): void {
      ON CONFLICT(phone) DO UPDATE SET reason = excluded.reason`,
   ).run(normalizePhone(phone), reason ?? null);
 }
+
+export function unblockPhone(db: StoreDb, phone: string): void {
+  db.prepare(`DELETE FROM blocked_phones WHERE phone = ?`).run(normalizePhone(phone));
+}
+
+export function listBlockedPhones(db: StoreDb): Array<{ phone: string; reason: string | null }> {
+  return db.prepare(`SELECT phone, reason FROM blocked_phones ORDER BY created_at DESC`).all() as Array<{
+    phone: string;
+    reason: string | null;
+  }>;
+}

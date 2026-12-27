@@ -213,8 +213,12 @@ export function registerAdminOpsRoutes(app: FastifyInstance, deps: AdminRouteDep
     if (typeof body.whatsapp === "string") updateSetting(deps.db, "whatsapp", body.whatsapp);
     if (typeof body.phone === "string") updateSetting(deps.db, "phone", body.phone);
     if (typeof body.shipping_fee_cents === "number") updateSetting(deps.db, "shipping_fee_cents", body.shipping_fee_cents);
+    if (typeof body.free_shipping_threshold_cents === "number") {
+      updateSetting(deps.db, "free_shipping_threshold_cents", body.free_shipping_threshold_cents);
+    }
     if (typeof body.low_stock_threshold === "number") updateSetting(deps.db, "low_stock_threshold", body.low_stock_threshold);
     if (typeof body.store_open === "boolean") updateSetting(deps.db, "store_open", body.store_open);
+    if (typeof body.tagline === "string") updateSetting(deps.db, "store_tagline", body.tagline);
     return reply.send(getSettings(deps.db, deps.settingsInput));
   });
 

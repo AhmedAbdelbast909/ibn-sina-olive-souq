@@ -38,7 +38,7 @@ export function HomeClient({
       <section className="overflow-hidden rounded-[2rem] bg-[#10211c] px-5 py-7 text-white shadow-xl md:px-8 md:py-10">
         <h1 className="max-w-xl text-3xl font-bold leading-10 md:text-4xl">{storeName}</h1>
         <p className="mt-3 max-w-lg text-sm leading-7 text-stone-200">
-          زيت زيتون ومنتجات طبيعية مختارة، بأسعار واضحة وتوصيل لحد باب البيت.
+          {settings?.tagline?.trim() || "منتجات مختارة، بأسعار واضحة وتوصيل لحد باب البيت."}
         </p>
         <div className="mt-6 grid grid-cols-2 gap-2 md:max-w-md">
           <Link

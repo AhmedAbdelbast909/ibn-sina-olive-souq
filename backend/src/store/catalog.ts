@@ -142,6 +142,44 @@ export function addProductImage(db: StoreDb, productId: number, url: string, alt
   ).run(productId, url, alt ?? product.name, product.images.length);
 }
 
+export function addProductVariant(
+  db: StoreDb,
+  productId: number,
+  name: string,
+  stock: number,
+): Product {
+  const product = getProductById(db, productId);
+  if (!product) throw new Error("product_not_found");
+  const variantName = name.trim();
+  if (!variantName) throw new Error("variant_name_required");
+  if (!Number.isInteger(stock) || stock < 0) throw new Error("stock_invalid");
+  db.prepare(
+    `INSERT INTO product_variants (product_id, sku, name, price_adjust_cents, stock) VALUES (?, ?, ?, 0, ?)`,
+  ).run(productId, null, variantName, stock);
+  const updated = getProductById(db, productId);
+  if (!updated) throw new Error("product_not_found");
+  return updated;
+}
+
+export function renameCategory(db: StoreDb, id: number, name: string): { id: number; name: string; slug: string } {
+  const trimmed = name.trim();
+  if (trimmed.length < 2) throw new Error("category_name_required");
+  const current = db.prepare(`SELECT id, name, slug FROM categories WHERE id = ?`).get(id) as
+    | { id: number; name: string; slug: string }
+    | undefined;
+  if (!current) throw new Error("category_not_found");
+  db.prepare(`UPDATE categories SET name = ? WHERE id = ?`).run(trimmed, id);
+  return { ...current, name: trimmed };
+}
+
+export function deleteCategoryIfEmpty(db: StoreDb, id: number): void {
+  const current = db.prepare(`SELECT id FROM categories WHERE id = ?`).get(id) as { id: number } | undefined;
+  if (!current) throw new Error("category_not_found");
+  const used = db.prepare(`SELECT COUNT(*) AS n FROM products WHERE category_id = ?`).get(id) as { n: number };
+  if (Number(used.n) > 0) throw new Error("category_not_empty");
+  db.prepare(`DELETE FROM categories WHERE id = ?`).run(id);
+}
+
 export function listInventory(db: StoreDb): Array<{
   product_id: number;
   product_name: string;

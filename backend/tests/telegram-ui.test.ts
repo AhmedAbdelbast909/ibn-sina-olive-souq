@@ -10,9 +10,11 @@ describe("telegram manager labels", () => {
   });
 
   it("keeps persistent manager shortcut labels in Arabic", () => {
+    expect(MANAGER_SHORTCUTS.addProduct).toBe("إضافة منتج");
+    expect(MANAGER_SHORTCUTS.products).toBe("المنتجات");
     expect(MANAGER_SHORTCUTS.newOrders).toBe("الطلبات الجديدة");
     expect(MANAGER_SHORTCUTS.stock).toBe("المخزون");
-    expect(MANAGER_SHORTCUTS.summary).toBe("ملخص المبيعات");
+    expect(MANAGER_SHORTCUTS.settings).toBe("إعدادات المتجر");
     expect(MANAGER_SHORTCUTS.menu).toBe("القائمة");
   });
 });

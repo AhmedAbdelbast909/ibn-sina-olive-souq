@@ -202,6 +202,18 @@ function syncStoreName(db: ReturnType<typeof openStoreDb>): void {
 
 export function syncDemoCatalog(db: ReturnType<typeof openStoreDb>): void {
   syncStoreName(db);
+  const tagline = db.prepare(`SELECT value_json FROM store_settings WHERE key = ?`).get("store_tagline") as
+    | { value_json: string }
+    | undefined;
+  if (!tagline) {
+    db.prepare(
+      `INSERT INTO store_settings (key, value_json, updated_at)
+       VALUES (?, ?, datetime('now'))`,
+    ).run(
+      "store_tagline",
+      JSON.stringify("زيت زيتون ومنتجات طبيعية مختارة، بأسعار واضحة وتوصيل لحد باب البيت."),
+    );
+  }
   const keepSlugs = new Set(DEMO_PRODUCTS.map((product) => product.slug));
 
   for (const product of DEMO_PRODUCTS) {

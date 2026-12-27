@@ -77,6 +77,11 @@ export function quoteCoupon(db: StoreDb, code: string, subtotalCents: number): {
   return { coupon, discount_cents: discount };
 }
 
+export function setCouponActive(db: StoreDb, code: string, active: boolean): Coupon | null {
+  db.prepare(`UPDATE coupons SET active = ? WHERE code = ?`).run(active ? 1 : 0, normalizeCouponCode(code));
+  return getCoupon(db, code);
+}
+
 export function consumeCoupon(db: StoreDb, code: string): void {
   const result = db.prepare(
     `UPDATE coupons
